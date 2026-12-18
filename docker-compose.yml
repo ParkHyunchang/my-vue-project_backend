@@ -40,6 +40,8 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       COMPANY_WORKER_TOKEN: ${COMPANY_WORKER_TOKEN:-}
       COMPANY_WORKER_OWNER: ${COMPANY_WORKER_OWNER:-}
+      # Disabled without an explicit worker owner even when enabled here.
+      COMPANY_BUILD_ENABLED: ${COMPANY_BUILD_ENABLED:-true}
       # JWT 쿠키 옵션 (Synology 역방향 프록시로 HTTPS 종료 → Secure 쿠키 필수)
       JWT_COOKIE_SECURE: ${JWT_COOKIE_SECURE:-true}
       JWT_COOKIE_DOMAIN: ${JWT_COOKIE_DOMAIN:-}

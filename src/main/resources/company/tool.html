@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6fa;color:#16253d;font:16px/1.65 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:740px;margin:auto;padding:clamp(24px,7vw,76px) 18px}header{font-size:12px;font-weight:750;color:#3053d4;letter-spacing:.14em}
+h1{line-height:1.25;font-size:clamp(28px,5vw,44px);letter-spacing:-.04em;margin:18px 0 10px}p{margin:0 0 22px;color:#485a72}
+section{background:white;padding:clamp(18px,4vw,34px);border:1px solid #dee6ef;border-radius:20px;box-shadow:0 12px 38px #1635580a}
+label{display:block;margin-bottom:16px;font-weight:600}textarea,input,button{font:inherit;color:inherit;border:1px solid #ced9e6;border-radius:10px;padding:12px}
+input:not([type=checkbox]),textarea{display:block;margin-top:6px;width:100%;background:#fcfdff}textarea{resize:vertical}input[type=checkbox]{flex:0 0 20px;width:20px;height:20px;accent-color:#264fdc;vertical-align:middle;margin-right:12px}
+label:has([type=checkbox]){display:flex;align-items:center;min-height:48px;border-bottom:1px solid #edf1f7;margin:0;padding:10px 0;font-weight:500}
+input:focus-visible,button:focus-visible,textarea:focus-visible{outline:3px solid #637ff1;outline-offset:2px}
+footer{display:flex;gap:10px;margin-top:20px}button{background:white;font-weight:650;padding:12px 16px;cursor:pointer}button:first-child{background:#244cdb;color:white;border-color:transparent;flex:1}
+aside{margin-top:22px;background:#eef3ff;padding:18px;border-radius:14px;color:#2142a4}output{display:block;font-size:22px;font-weight:700;white-space:pre-wrap}
+article{padding:14px 0;border-bottom:1px solid #dde5ef}article p{margin:4px 0}small{display:block;margin-top:18px;color:#52667c}
+</style></head><body>
+<main id="app"><header>WEB TOOLS</header><h1>{{TITLE}}</h1><p id="intro"></p>
+<section><form id="tool"><div id="inputs"></div><footer><button id="calculate" type="button">결과 보기</button><button type="reset">초기화</button></footer></form>
+<aside><strong id="label"></strong><output id="result" aria-live="polite"></output></aside>
+<div id="matches"></div></section>
+<small>입력은 이 화면에서만 처리됩니다. 새로고침하면 지워집니다.</small></main>
+<script id="spec" type="application/json">{{SPEC}}</script>
+<script>
+"use strict";
+// COMPUTE_START
+function compute(spec,input){
+  const {kind,items}=spec;
+  if(kind==="checklist")return input.filter(Boolean).length;
+  if(kind==="search")return items.filter(pair=>pair.join(" ").toLowerCase().includes(input.trim().toLowerCase())).length;
+  if(kind==="calculator"){
+    function calculate(expr){
+      if(typeof expr==="number")return expr;
+      if(typeof expr==="string")return input[Number(expr.slice(1))];
+      const [op,left,right]=expr,a=calculate(left),b=calculate(right);
+      const n=({"+":()=>a+b,"-":()=>a-b,"*":()=>a*b,"/":()=>a/b,min:()=>Math.min(a,b),max:()=>Math.max(a,b),pow:()=>Math.pow(a,b)})[op]();
+      if(!Number.isFinite(n)||Math.abs(n)>1e15)throw Error();
+      return n;
+    }
+    return calculate(spec.formula);
+  }
+  if(kind!=="text")throw Error();
+  return items.reduce((v,op)=>{
+    switch(op){
+      case "trim":return v.trim();
+      case "lower":return v.toLowerCase();
+      case "upper":return v.toUpperCase();
+      case "unique":return [...new Set(v.split("\n"))].join("\n");
+      case "sort":return v.split("\n").sort().join("\n");
+      case "compact":return v.trim().replace(/\s+/gu," ");
+      case "removeSpaces":return v.replace(/\s+/gu,"");
+      case "reverse":return [...v].reverse().join("");
+      case "chars":return String([...v].length);
+      case "words":return String(v.trim()?v.trim().split(/\s+/u).length:0);
+      case "lines":return String(v?v.split("\n").length:0);
+      default:throw Error();
+    }
+  },input);
+}
+// COMPUTE_END
+const byId=id=>document.getElementById(id),spec=JSON.parse(byId("spec").textContent);
+const {kind,items}=spec,form=byId("tool"),result=byId("result"),matches=byId("matches");
+byId("intro").textContent=spec.description;
+byId("label").textContent=spec.resultLabel;
+const fields=(kind==="search"?["검색어"]:kind==="text"?["원문"]:items).map(name=>{
+  const label=document.createElement("label");
+  const el=document.createElement(kind==="text"?"textarea":"input");
+  label.textContent=name;
+  if(kind==="text"){el.rows=6;el.maxLength=30000;}
+  if(kind==="calculator"){el.type="number";el.required=true;el.step="any";el.inputMode="decimal";el.min="-1e15";el.max="1e15";}
+  if(kind==="checklist"){el.type="checkbox";label.prepend(el);}else label.append(el);
+  byId("inputs").append(label);return el;
+});
+function render(){
+  matches.replaceChildren();
+  if(!form.reportValidity()){result.textContent="입력값을 확인하세요.";return;}
+  const input=kind==="checklist"?fields.map(f=>f.checked):kind==="calculator"?fields.map(f=>f.valueAsNumber):fields[0].value;
+  try{
+    const value=compute(spec,input);
+    result.textContent=kind==="checklist"?value+" / "+items.length:kind==="search"?value+"건":typeof value==="number"?value.toLocaleString("ko-KR",{maximumSignificantDigits:12}):value||"—";
+    if(kind==="search")for(const pair of items){
+      if(!pair.join(" ").toLowerCase().includes(input.trim().toLowerCase()))continue;
+      const row=document.createElement("article"),heading=document.createElement("strong"),desc=document.createElement("p");
+      heading.textContent=pair[0];desc.textContent=pair[1];row.append(heading,desc);matches.append(row);
+    }
+  }catch{result.textContent="계산할 수 없습니다. 0으로 나누거나 범위를 벗어난 값이 있는지 확인하세요.";}
+}
+byId("calculate").onclick=render;
+form.onkeydown=e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT"){e.preventDefault();render();}};
+form.onsubmit=e=>{e.preventDefault();render();};
+form.oninput=()=>{if(kind==="calculator")result.textContent="—";else render();};
+form.onreset=()=>setTimeout(()=>form.oninput(),0);
+form.oninput();
+</script></body></html>
