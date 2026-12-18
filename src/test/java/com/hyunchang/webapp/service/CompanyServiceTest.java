@@ -48,7 +48,14 @@ class CompanyServiceTest {
     }
 
     Task act(String action, String text) {
-        return service.action("alice", 1L, new Action(action, saved.getVersion(), text))
+        return service.action(
+                        "alice",
+                        1L,
+                        new Action(
+                                action,
+                                saved.getVersion(),
+                                text,
+                                List.of("REWORK", "DECIDE").contains(action) ? "PLANNING" : null))
                 .tasks()
                 .getFirst();
     }
@@ -99,6 +106,115 @@ class CompanyServiceTest {
         assertFalse(failed.feedback().isBlank());
         verify(quota).reserve("alice");
         assertEquals(1, failed.version());
+    }
+
+    @Test
+    void replanPreservesAssignmentAndPreviousPlanningWithoutCallingAi() {
+        create("웹 구현");
+        act("RUN", null);
+        act("RUN", null);
+        clearInvocations(ai, quota);
+        var replan = act("REWORK", "기능을 더 단순하게");
+        assertEquals("ACTIVE", replan.status());
+        assertEquals(
+                List.of("PLANNING", "DESIGN", "DEVELOPMENT", "VERIFICATION"),
+                replan.steps().stream().map(Step::role).toList());
+        assertTrue(replan.steps().stream().allMatch(s -> s.report().isEmpty()));
+        assertEquals("Analysis only", replan.history().getLast().steps().getFirst().report());
+        verifyNoInteractions(ai);
+        verify(quota, never()).reserve(anyString());
+        assertThrows(ResponseStatusException.class, () -> act("REWORK", "중복"));
+        act("RUN", null);
+        var prompt = ArgumentCaptor.forClass(String.class);
+        verify(ai).analyze(prompt.capture(), eq(false));
+        assertTrue(prompt.getValue().contains("직전 역할 보고서 원문 [mock]:\nAnalysis only"));
+        assertTrue(prompt.getValue().contains("기능을 더 단순하게"));
+        assertTrue(prompt.getValue().contains("선택안 1 |"));
+    }
+
+    @Test
+    void selectionKeepsPlanningAndPassesChoiceToFollowingRolesAndReplanning() {
+        create("시장 조사");
+        act("RUN", null);
+        act("RUN", null);
+        clearInvocations(ai, quota);
+        var selected = act("DECIDE", "선택안 2로 진행");
+        assertEquals("ACTIVE", selected.status());
+        assertEquals("Analysis only", selected.steps().getFirst().report());
+        assertEquals("", selected.steps().getLast().report());
+        verifyNoInteractions(ai);
+        verify(quota, never()).reserve(anyString());
+        assertThrows(ResponseStatusException.class, () -> act("DECIDE", "선택안 2로 진행"));
+        act("RUN", null);
+        var prompts = ArgumentCaptor.forClass(String.class);
+        verify(ai).analyze(prompts.capture(), eq(false));
+        assertTrue(prompts.getValue().contains("PLANNING: [방향 확정] 선택안 2로 진행"));
+        clearInvocations(ai);
+        act("REWORK", "선택안 2의 비용을 줄여주세요");
+        act("RUN", null);
+        verify(ai).analyze(prompts.capture(), eq(false));
+        assertTrue(prompts.getValue().contains("직전 대표 지시·선택 내용: PLANNING: [방향 확정] 선택안 2로 진행"));
+        assertEquals(2, service.view("alice").tasks().getFirst().history().size());
+    }
+
+    @Test
+    void developmentReworkRetainsEarlierReportsAndCodexHistoryAndFinalDecisionStaysReview() {
+        create("웹 구현");
+        act("RUN", null);
+        act("DECIDE", "기획 유지");
+        act("RUN", null);
+        act("CODEX_RESULT", "실제 Codex 작업 기록");
+        var task =
+                service.action(
+                                "alice",
+                                1L,
+                                new Action("REWORK", saved.getVersion(), "개발 다시 확인", "DEVELOPMENT"))
+                        .tasks()
+                        .getFirst();
+        assertEquals("Analysis only", task.steps().get(0).report());
+        assertEquals("Analysis only", task.steps().get(1).report());
+        assertEquals("", task.steps().get(2).report());
+        assertTrue(task.revisionBrief().contains("기획 유지"));
+        assertEquals("CODEX_USER_SUBMITTED", task.history().getLast().steps().get(2).provider());
+        clearInvocations(ai);
+        act("RUN", null);
+        var prompt = ArgumentCaptor.forClass(String.class);
+        verify(ai).analyze(prompt.capture(), eq(false));
+        assertTrue(prompt.getValue().contains("실제 Codex 작업 기록"));
+        act("RUN", null);
+        var decided =
+                service.action(
+                                "alice",
+                                1L,
+                                new Action(
+                                        "DECIDE", saved.getVersion(), "검증 결과 수용", "VERIFICATION"))
+                        .tasks()
+                        .getFirst();
+        assertEquals("REVIEW", decided.status());
+        assertTrue(decided.steps().stream().allMatch(s -> !s.report().isBlank()));
+    }
+
+    @Test
+    void planningRepliesRejectMissingReportInvalidTextStaleVersionAndFinishedTasks() {
+        create("연구");
+        assertThrows(ResponseStatusException.class, () -> act("DECIDE", "선택"));
+        act("RUN", null);
+        for (String action : List.of("REWORK", "DECIDE")) {
+            assertThrows(ResponseStatusException.class, () -> act(action, " "));
+            assertThrows(ResponseStatusException.class, () -> act(action, "x".repeat(3001)));
+            assertThrows(
+                    ResponseStatusException.class,
+                    () -> service.action("bob", 1L, new Action(action, saved.getVersion(), "선택")));
+            assertThrows(
+                    ResponseStatusException.class,
+                    () -> service.action("alice", 1L, new Action(action, 0L, "선택")));
+        }
+        act("RUN", null);
+        act("APPROVE", null);
+        assertThrows(ResponseStatusException.class, () -> act("REWORK", "수정"));
+        assertThrows(ResponseStatusException.class, () -> act("DECIDE", "선택"));
+        saved.setStatus("CANCELED");
+        assertThrows(ResponseStatusException.class, () -> act("REWORK", "수정"));
     }
 
     @Test

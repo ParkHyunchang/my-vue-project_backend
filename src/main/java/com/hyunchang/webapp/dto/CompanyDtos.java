@@ -3,6 +3,7 @@ package com.hyunchang.webapp.dto;
 import jakarta.validation.constraints.*;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 public final class CompanyDtos {
     private CompanyDtos() {}
@@ -11,9 +12,15 @@ public final class CompanyDtos {
             @NotBlank @Size(max = 200) String title, @NotBlank @Size(max = 12000) String brief) {}
 
     public record Action(
-            @NotBlank @Pattern(regexp = "RUN|APPROVE|REVISE|CANCEL|CODEX_RESULT") String action,
+            @NotBlank @Pattern(regexp = "RUN|APPROVE|REVISE|REWORK|DECIDE|CANCEL|CODEX_RESULT")
+                    String action,
             @NotNull @Min(0) Long version,
-            @Size(max = 20000) String text) {}
+            @Size(max = 20000) String text,
+            String role) {
+        public Action(String action, Long version, String text) {
+            this(action, version, text, null);
+        }
+    }
 
     public record Step(String role, String report, String provider) {}
 
@@ -21,7 +28,17 @@ public final class CompanyDtos {
             int revision, List<Step> steps, String feedback, Instant recordedAt, String request) {}
 
     public record Payload(
-            List<Step> steps, String feedback, List<Revision> history, String revisionBrief) {}
+            List<Step> steps,
+            String feedback,
+            List<Revision> history,
+            String revisionBrief,
+            Map<String, String> directions,
+            String reworkRole) {
+        public Payload(
+                List<Step> steps, String feedback, List<Revision> history, String revisionBrief) {
+            this(steps, feedback, history, revisionBrief, Map.of(), null);
+        }
+    }
 
     public record Task(
             Long id,
