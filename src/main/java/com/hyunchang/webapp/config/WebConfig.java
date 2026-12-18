@@ -17,12 +17,14 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebConfig implements WebMvcConfigurer {
 
     @Autowired private ActivityLogInterceptor activityLogInterceptor;
+    @Autowired private IncidentInterceptor incidentInterceptor;
 
     @Value("${app.upload-base-url:}")
     private String uploadBaseUrl;
 
     @Override
     public void addInterceptors(@NonNull InterceptorRegistry registry) {
+        registry.addInterceptor(incidentInterceptor).addPathPatterns("/api/**");
         registry.addInterceptor(activityLogInterceptor)
                 .addPathPatterns("/**")
                 .excludePathPatterns("/api/auth/check-username/**", "/api/auth/check-email/**");

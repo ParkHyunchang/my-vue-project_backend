@@ -234,7 +234,8 @@ public class CompanyService {
                                 revisionBrief,
                                 directions,
                                 reworkRole,
-                                activities)));
+                                activities,
+                                payload.maintenance())));
         task.setUpdatedAt(actionTime);
         repository.saveAndFlush(task);
         return view(owner);

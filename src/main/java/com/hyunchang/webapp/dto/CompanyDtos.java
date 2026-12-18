@@ -36,7 +36,19 @@ public final class CompanyDtos {
             String revisionBrief,
             Map<String, String> directions,
             String reworkRole,
-            List<Activity> activities) {
+            List<Activity> activities,
+            com.fasterxml.jackson.databind.JsonNode maintenance) {
+        public Payload(
+                List<Step> steps,
+                String feedback,
+                List<Revision> history,
+                String revisionBrief,
+                Map<String, String> directions,
+                String reworkRole,
+                List<Activity> activities) {
+            this(steps, feedback, history, revisionBrief, directions, reworkRole, activities, null);
+        }
+
         public Payload {
             activities = activities == null ? List.of() : List.copyOf(activities);
         }

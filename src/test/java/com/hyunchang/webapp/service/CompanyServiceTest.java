@@ -61,6 +61,20 @@ class CompanyServiceTest {
     }
 
     @Test
+    void actionsPreserveLinkedMaintenancePayload() throws Exception {
+        create("시장 조사");
+        var mapper = new ObjectMapper().findAndRegisterModules();
+        var payload =
+                (com.fasterxml.jackson.databind.node.ObjectNode)
+                        mapper.readTree(saved.getPayload());
+        payload.putObject("maintenance").put("sourceTaskId", 42L).put("sourceIssueId", "stable-id");
+        saved.setPayload(mapper.writeValueAsString(payload));
+        var before = mapper.readTree(saved.getPayload()).path("maintenance");
+        act("RUN", null);
+        assertEquals(before, mapper.readTree(saved.getPayload()).path("maintenance"));
+    }
+
+    @Test
     void routesMandatoryRolesAndNeverApprovesIncompleteReports() {
         var task = create("시장 조사");
         assertEquals(
