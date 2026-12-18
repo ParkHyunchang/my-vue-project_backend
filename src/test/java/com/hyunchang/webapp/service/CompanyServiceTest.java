@@ -75,6 +75,87 @@ class CompanyServiceTest {
     }
 
     @Test
+    void activityLogPersistsRolesRevisionLinksAndSuccessfulActions() {
+        create("웹 구현");
+        act("RUN", null);
+        act("DECIDE", "방향 선택");
+        act("RUN", null);
+        act("CODEX_RESULT", "Codex result");
+        act("RUN", null);
+        act("APPROVE", null);
+        act("REVISE", "다시 검토");
+        act("RUN", null);
+        act("REWORK", "범위 축소");
+        var result = act("CANCEL", null);
+        assertEquals(
+                List.of(
+                        "CREATE",
+                        "RUN",
+                        "DECIDE",
+                        "RUN",
+                        "CODEX_RESULT",
+                        "RUN",
+                        "APPROVE",
+                        "REVISE",
+                        "RUN",
+                        "REWORK",
+                        "CANCEL"),
+                result.activities().stream().map(Activity::action).toList());
+        assertEquals("PLANNING", result.activities().get(1).role());
+        assertEquals("DEVELOPMENT", result.activities().get(4).role());
+        assertEquals(1, result.activities().get(2).revision());
+        assertEquals(2, result.activities().get(7).revision());
+        assertEquals(3, result.activities().get(9).revision());
+        assertNull(result.activities().getFirst().revision());
+        assertNull(result.activities().getLast().role());
+        assertTrue(result.activities().stream().allMatch(a -> a.recordedAt() != null));
+        assertEquals(result.updatedAt(), result.activities().getLast().recordedAt());
+        assertEquals(result.activities(), service.view("alice").tasks().getFirst().activities());
+        String before = saved.getPayload();
+        assertThrows(ResponseStatusException.class, () -> act("RUN", null));
+        assertEquals(before, saved.getPayload());
+    }
+
+    @Test
+    void failedRunsAreLoggedAndOnlyLatestTwoHundredActivitiesRemain() {
+        create("조사");
+        when(ai.analyze(anyString(), eq(false)))
+                .thenThrow(new IllegalStateException("provider failed"));
+        for (int i = 0; i < 202; i++) act("RUN", null);
+        var events = service.view("alice").tasks().getFirst().activities();
+        assertEquals(200, events.size());
+        assertTrue(
+                events.stream()
+                        .allMatch(
+                                e ->
+                                        "RUN_FAILED".equals(e.action())
+                                                && "PLANNING".equals(e.role())
+                                                && e.revision() == null));
+        assertEquals("ACTIVE", saved.getStatus());
+    }
+
+    @Test
+    void legacyJsonWithoutActivitiesLoadsAndNewActionsPersistWithoutInventingHistory()
+            throws Exception {
+        create("조사");
+        var mapper = new ObjectMapper().findAndRegisterModules();
+        var json =
+                (com.fasterxml.jackson.databind.node.ObjectNode)
+                        mapper.readTree(saved.getPayload());
+        json.remove("activities");
+        saved.setPayload(mapper.writeValueAsString(json));
+        assertTrue(service.view("alice").tasks().getFirst().activities().isEmpty());
+        var result = act("RUN", null);
+        assertEquals(1, result.activities().size());
+        assertEquals("RUN", result.activities().getFirst().action());
+        var prompt = ArgumentCaptor.forClass(String.class);
+        verify(ai).analyze(prompt.capture(), eq(false));
+        assertTrue(prompt.getValue().contains("## 핵심 요약"));
+        assertTrue(prompt.getValue().contains("최대 3개"));
+        assertTrue(prompt.getValue().contains("선택안 1 |"));
+    }
+
+    @Test
     void revisionsPersistAcrossEveryRoleAndCodexReportsAreExplicitlyAttributed() {
         create("웹 구현");
         act("RUN", null);

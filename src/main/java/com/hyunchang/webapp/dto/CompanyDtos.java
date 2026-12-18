@@ -27,13 +27,30 @@ public final class CompanyDtos {
     public record Revision(
             int revision, List<Step> steps, String feedback, Instant recordedAt, String request) {}
 
+    public record Activity(String action, String role, Instant recordedAt, Integer revision) {}
+
     public record Payload(
             List<Step> steps,
             String feedback,
             List<Revision> history,
             String revisionBrief,
             Map<String, String> directions,
-            String reworkRole) {
+            String reworkRole,
+            List<Activity> activities) {
+        public Payload {
+            activities = activities == null ? List.of() : List.copyOf(activities);
+        }
+
+        public Payload(
+                List<Step> steps,
+                String feedback,
+                List<Revision> history,
+                String revisionBrief,
+                Map<String, String> directions,
+                String reworkRole) {
+            this(steps, feedback, history, revisionBrief, directions, reworkRole, List.of());
+        }
+
         public Payload(
                 List<Step> steps, String feedback, List<Revision> history, String revisionBrief) {
             this(steps, feedback, history, revisionBrief, Map.of(), null);
@@ -51,7 +68,35 @@ public final class CompanyDtos {
             Instant createdAt,
             Instant updatedAt,
             List<Revision> history,
-            String revisionBrief) {}
+            String revisionBrief,
+            List<Activity> activities) {
+        public Task(
+                Long id,
+                String title,
+                String brief,
+                String status,
+                long version,
+                List<Step> steps,
+                String feedback,
+                Instant createdAt,
+                Instant updatedAt,
+                List<Revision> history,
+                String revisionBrief) {
+            this(
+                    id,
+                    title,
+                    brief,
+                    status,
+                    version,
+                    steps,
+                    feedback,
+                    createdAt,
+                    updatedAt,
+                    history,
+                    revisionBrief,
+                    List.of());
+        }
+    }
 
     public record View(List<Task> tasks, long used, int limit) {}
 }
