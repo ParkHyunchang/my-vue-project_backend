@@ -36,6 +36,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             new RequestAttributeSecurityContextRepository();
 
     @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        // Worker credentials are not JWTs and must never be parsed or logged as JWT errors.
+        return request.getServletPath().startsWith("/api/company-worker/");
+    }
+
+    @Override
     protected void doFilterInternal(
             @NonNull HttpServletRequest request,
             @NonNull HttpServletResponse response,
