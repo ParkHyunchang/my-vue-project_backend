@@ -75,6 +75,54 @@ class CompanyServiceTest {
     }
 
     @Test
+    void everyDepartmentReceivesRuntimeRoleAndConcreteReportContract() {
+        create("웹 구현");
+        for (int i = 0; i < 4; i++) act("RUN", null);
+        var prompts = ArgumentCaptor.forClass(String.class);
+        verify(ai, times(4)).analyze(prompts.capture(), eq(false));
+        var departments = List.of("웹 AI 기획 부서", "웹 AI 디자인 부서", "웹 AI 개발 부서", "웹 AI 검증 부서");
+        for (int i = 0; i < 4; i++) {
+            var prompt = prompts.getAllValues().get(i);
+            assertTrue(prompt.contains(departments.get(i)));
+            assertTrue(prompt.indexOf("## 핵심 요약") < prompt.indexOf("## 업무 결과"));
+            assertTrue(prompt.indexOf("## 업무 결과") < prompt.indexOf("## 추천과 근거"));
+            assertTrue(prompt.indexOf("## 추천과 근거") < prompt.indexOf("## 대표 결정 사항"));
+            assertTrue(prompt.contains("정확히 하나"));
+            assertTrue(prompt.contains("[추천]"));
+            assertTrue(prompt.contains("결정 불필요"));
+            assertTrue(prompt.contains("수행했다고 주장하지 마세요"));
+            assertFalse(prompt.contains("먼저 STATUS.md"));
+            assertFalse(prompt.contains("npm run test:isolated"));
+            if (i > 0) assertTrue(prompt.contains("이전 역할 PLANNING"));
+        }
+        assertTrue(prompts.getAllValues().getFirst().contains("사업 후보 TOP3"));
+    }
+
+    @Test
+    void fullUserDeliverablesAndPriorReportConclusionsReachProvider() {
+        service.create(
+                "alice", new Create("사업 웹 기획", "요청 " + "가".repeat(6100) + " 마지막 필수 산출물 TOP3"));
+        when(ai.analyze(anyString(), eq(false)))
+                .thenReturn(
+                        new AiProviderChain.ChainResult(
+                                true,
+                                "mock",
+                                "model",
+                                "보고서 시작" + "나".repeat(4000) + " 선택안 2 | 비용 절감 [추천]",
+                                null,
+                                List.of()));
+        act("RUN", null);
+        act("RUN", null);
+        var prompts = ArgumentCaptor.forClass(String.class);
+        verify(ai, times(2)).analyze(prompts.capture(), eq(false));
+        assertTrue(prompts.getAllValues().getFirst().contains("마지막 필수 산출물 TOP3"));
+        var nextPrompt = prompts.getAllValues().getLast();
+        assertTrue(nextPrompt.contains("보고서 시작"));
+        assertTrue(nextPrompt.contains("선택안 2 | 비용 절감 [추천]"));
+        assertTrue(nextPrompt.contains("중간 생략"));
+    }
+
+    @Test
     void activityLogPersistsRolesRevisionLinksAndSuccessfulActions() {
         create("웹 구현");
         act("RUN", null);
